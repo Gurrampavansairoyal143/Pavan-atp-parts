@@ -21,12 +21,10 @@ Never replace the Firestore rules with public read/write access.
    used by the app (for GitHub Pages this is usually
    `gurrampavansairoyal143.github.io`; include a custom domain too if used).
 5. Create the **Cloud Firestore** database. Open **Firestore → Rules** and
-   publish the contents of `firestore.rules`. Replace `+910000000000` with
-   each approved team phone number in full international format (for example,
-   `+919876543210`), keeping every number as a separate quoted list item. If
-   Google sign-in is enabled, replace `owner@example.com` and add approved
-   Google account emails too. Only listed numbers/emails can read or change
-   records.
+   publish the contents of `firestore.rules`. The owner phone is currently
+   configured as `+917601049445`. Add each additional team phone number in full
+   international format (for example, `+919876543210`) as a separate quoted list
+   item. Only listed phone numbers can read or change records.
 6. Publish the app and these files together. Each team member opens the same
    deployed URL, enters their phone with `+` and country code, completes the
    reCAPTCHA, then enters the SMS code. Their number must be in the rules
