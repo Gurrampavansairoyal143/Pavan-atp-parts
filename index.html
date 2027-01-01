@@ -101,20 +101,27 @@ function watchSharedDb(shared){
    else{first[c]=1;ready++}
    if(ready===cols.length){SYNC.st='live';SYNC.msg='';banner()}
    emit()
- },e=>{RO=true;SYNC.st='err';SYNC.msg=e.code=='permission-denied'?'This Google account is not on the approved team list.':e.message||e.code;banner();clearSharedData()} );dbUnsubs.push(off)});
+ },e=>{RO=true;SYNC.st='err';SYNC.msg=e.code=='permission-denied'?'This account is not on the approved team list.':e.message||e.code;banner();clearSharedData()} );dbUnsubs.push(off)});
  dbUnsubs.push(db.collection('settings').doc('cfg').onSnapshot(s=>{if(s.exists){Object.assign(cfg,s.data());emit()}},e=>{SYNC.st='err';SYNC.msg=e.message||e.code;banner()}))
 }
 async function initFirebaseStore(){
- SYNC.st='wait';SYNC.msg='Sign in with an approved Google account to connect shared data';RO=true;banner();
+ SYNC.st='wait';SYNC.msg='Sign in with an approved team mobile number or Google account';RO=true;banner();
  try{if(!firebase.apps.length)firebase.initializeApp(window.ATP_FIREBASE_CONFIG)}
  catch(e){SYNC.st='err';SYNC.msg='Firebase configuration is invalid: '+e.message;banner();return}
  const auth=firebase.auth(),actions=$('#auth-actions');
- actions.innerHTML='<button class="b" id="google-in">Sign in with Google</button><button class="b g" id="google-out" style="display:none">Sign out</button>';
- $('#google-in').onclick=async()=>{try{await auth.signInWithPopup(new firebase.auth.GoogleAuthProvider())}catch(e){SYNC.st='err';SYNC.msg=e.message||e.code;banner()}};
+ actions.innerHTML=`<div id="phone-login" class="phone-login"><label for="phone-number">Sign in with mobile OTP</label><input id="phone-number" type="tel" inputmode="tel" autocomplete="tel" placeholder="+91 9876543210"><div id="phone-recaptcha"></div><button class="b" id="phone-send" type="button">Send OTP</button><div id="otp-step" hidden><label for="phone-otp">Enter the SMS code</label><input id="phone-otp" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="6-digit OTP"><button class="b" id="phone-verify" type="button">Verify OTP</button></div><div id="auth-message" class="mu" role="status" aria-live="polite"></div></div><button class="b g" id="google-in" type="button">Sign in with Google</button><button class="b g" id="google-out" type="button" style="display:none">Sign out</button>`;
+ let phoneVerifier=null,otpConfirmation=null;
+ const authMessage=m=>{const el=$('#auth-message');if(el)el.textContent=m};
+ const newVerifier=()=>{if(phoneVerifier)phoneVerifier.clear();phoneVerifier=new firebase.auth.RecaptchaVerifier('phone-recaptcha',{size:'normal'},auth);return phoneVerifier};
+ try{phoneVerifier=new firebase.auth.RecaptchaVerifier('phone-recaptcha',{size:'normal'},auth);phoneVerifier.render().catch(e=>authMessage(e.message||e.code))}
+ catch(e){authMessage(e.message||e.code)}
+ $('#phone-send').onclick=async()=>{const phone=$('#phone-number').value.replace(/[\s()-]/g,'');if(!/^\+[1-9]\d{7,14}$/.test(phone)){authMessage('Enter the mobile number in international format, for example +919876543210.');return}const b=$('#phone-send');b.disabled=true;authMessage('Sending OTP…');try{if(!phoneVerifier)phoneVerifier=newVerifier();await phoneVerifier.render();otpConfirmation=await auth.signInWithPhoneNumber(phone,phoneVerifier);$('#otp-step').hidden=false;authMessage('OTP sent. Check your SMS and enter the code.');$('#phone-otp').focus()}catch(e){otpConfirmation=null;const messages={'auth/operation-not-allowed':'Enable Phone sign-in in Firebase Authentication.','auth/unauthorized-domain':'Add gurrampavansairoyal143.github.io to Firebase Authorized domains.','auth/invalid-phone-number':'Check the number and include country code, for example +919876543210.','auth/too-many-requests':'Too many attempts. Wait a while before requesting another OTP.','auth/captcha-check-failed':'Complete the reCAPTCHA and try again.'};authMessage(messages[e.code]||e.message||e.code);try{phoneVerifier=newVerifier();await phoneVerifier.render()}catch(x){phoneVerifier=null}}finally{b.disabled=false}};
+ $('#phone-verify').onclick=async()=>{const code=$('#phone-otp').value.trim();if(!otpConfirmation){authMessage('Request a new OTP first.');return}if(!/^\d{6}$/.test(code)){authMessage('Enter the 6-digit code from the SMS.');return}const b=$('#phone-verify');b.disabled=true;authMessage('Verifying OTP…');try{await otpConfirmation.confirm(code);otpConfirmation=null;authMessage('Phone verified. Connecting to shared data…')}catch(e){authMessage(e.code=='auth/invalid-verification-code'?'That code is incorrect. Check the SMS and try again.':e.message||e.code)}finally{b.disabled=false}};
+ $('#google-in').onclick=async()=>{try{await auth.signInWithPopup(new firebase.auth.GoogleAuthProvider())}catch(e){authMessage(e.message||e.code)}};
  $('#google-out').onclick=async()=>{try{await auth.signOut()}catch(e){SYNC.st='err';SYNC.msg=e.message||e.code;banner()}};
  auth.onAuthStateChanged(user=>{
-  if(!user){dbUnsubs.forEach(u=>u());dbUnsubs=[];db=null;ME='';RO=true;$('#who').value='';$('#who').disabled=true;$('#google-in').style.display='';$('#google-out').style.display='none';clearSharedData();SYNC.st='wait';SYNC.msg='Sign in with an approved Google account to connect shared data';banner();return}
-  ME=user.displayName||user.email||'';RO=false;$('#who').value=ME;$('#who').disabled=true;$('#google-in').style.display='none';$('#google-out').style.display='';
+  if(!user){dbUnsubs.forEach(u=>u());dbUnsubs=[];db=null;ME='';RO=true;$('#who').value='';$('#who').disabled=true;$('#phone-login').style.display='';$('#google-in').style.display='';$('#google-out').style.display='none';clearSharedData();SYNC.st='wait';SYNC.msg='Sign in with an approved team mobile number or Google account';banner();return}
+  ME=user.displayName||user.phoneNumber||user.email||'';RO=false;$('#who').value=ME;$('#who').disabled=true;$('#phone-login').style.display='none';$('#google-in').style.display='none';$('#google-out').style.display='';
   try{watchSharedDb(firebase.firestore())}catch(e){RO=true;SYNC.st='err';SYNC.msg=e.message||String(e);banner()}
  });
 }
@@ -132,7 +139,7 @@ async function initStore(){
  else{SYNC.st='local';SYNC.msg=typeof claude=='undefined'?'set up Firebase to share changes with your team':'open the shared link while signed in to claude.ai to share data';Object.keys(D).forEach(c=>{try{D[c]=JSON.parse(localStorage.getItem('atp_'+c)||'[]')}catch(e){}});banner();emit()}}
 function saveCfg(){try{localStorage.setItem('atp_cfg',JSON.stringify(cfg))}catch(e){}if(db&&!RO)db.collection('settings').doc('cfg').set({...cfg}).catch(()=>{})}
 async function migrate(){let n=0;for(const c of Object.keys(D)){let a=[];try{a=JSON.parse(localStorage.getItem('atp_'+c)||'[]')}catch(e){}const clean=a.map(({id,...r})=>r);for(let i=0;i<clean.length;i+=25)await Promise.all(clean.slice(i,i+25).map(o=>db.collection(c).add(o)));n+=a.length}try{localStorage.setItem('atp_migrated','1')}catch(e){}alert('Copied '+n+' records to the shared data');sData()}
-const syncCard=()=>{let n=0;for(const c of Object.keys(D)){try{n+=JSON.parse(localStorage.getItem('atp_'+c)||'[]').length}catch(e){}}let mg=false;try{mg=!!db&&n>0&&!localStorage.getItem('atp_migrated')}catch(e){}const standalone=!!(window.ATP_FIREBASE_CONFIG&&window.ATP_FIREBASE_CONFIG.apiKey);return `<div class="card"><b>Sync and sharing</b><div>${$('#sy').innerHTML}</div><div class="mu">${standalone?'Google sign-in connects this site to the shared Firestore database. Approved team accounts see changes live. Add or remove approved email addresses in Firestore rules.':'For a regular website, configure Firebase in firebase-config.js and deploy the Firestore security rules before asking your team to sign in. See FIREBASE_SETUP.md. In Claude.ai, share this artifact with team Editors to use its built-in shared database.'}</div>${mg?`<div class="wa">This device holds ${n} records saved before sharing worked.</div><button class="b" id="mg">Copy them to the shared data</button>`:''}<button class="b g" id="rl">Reload and re-check</button></div>`};
+const syncCard=()=>{let n=0;for(const c of Object.keys(D)){try{n+=JSON.parse(localStorage.getItem('atp_'+c)||'[]').length}catch(e){}}let mg=false;try{mg=!!db&&n>0&&!localStorage.getItem('atp_migrated')}catch(e){}const standalone=!!(window.ATP_FIREBASE_CONFIG&&window.ATP_FIREBASE_CONFIG.apiKey);return `<div class="card"><b>Sync and sharing</b><div>${$('#sy').innerHTML}</div><div class="mu">${standalone?'Sign in by SMS OTP or Google. Only team phone numbers/emails added to Firestore rules can access shared data.':'For a regular website, configure Firebase in firebase-config.js and deploy the Firestore security rules before asking your team to sign in. See FIREBASE_SETUP.md. In Claude.ai, share this artifact with team Editors to use its built-in shared database.'}</div>${mg?`<div class="wa">This device holds ${n} records saved before sharing worked.</div><button class="b" id="mg">Copy them to the shared data</button>`:''}<button class="b g" id="rl">Reload and re-check</button></div>`};
 async function add(c,o){if(RO)return alert('You have view-only access. Ask the owner to give you Editor access.');o.dev=DEV;o.by=who();o.ts=Date.now();if(db){await db.collection(c).add(o)}else{o.id='L'+Date.now()+Math.random().toString(36).slice(2,5);D[c].push(o);try{localStorage.setItem('atp_'+c,JSON.stringify(D[c]))}catch(e){}emit()}}
 async function upd(c,id,p){if(RO)return alert('You have view-only access. Ask the owner to give you Editor access.');p.ud=DEV;p.ut=Date.now();p.ub=who();if(db){await db.collection(c).doc(id).update(p)}else{Object.assign(D[c].find(x=>x.id==id),p);localStorage.setItem('atp_'+c,JSON.stringify(D[c]));emit()}}
 function cidx(n){const k=String(n).trim().toLowerCase();if(!(k in CI)){CI[k]=CUS.length;CUS.push({n:String(n).trim(),code:'',city:'',mob:'',disc:null})}return CI[k]}
@@ -1263,6 +1270,14 @@ window.atpRetUI=()=>{const first=document.querySelector('#v .card');if(!first||$
 </script>
 <style>html,body{overflow-x:clip;max-width:100%}#sapbar{display:flex;gap:6px;margin:6px 0}#sapbar input{flex:1;min-width:0;margin:0}#sapbar .b{width:auto;margin:0}
 .kpi{display:grid;grid-template-columns:1fr 1fr;gap:6px}.kpi div{border:1px solid #8884;border-left:4px solid #0a6ed1;border-radius:6px;padding:8px}.kpi b{display:block;font-size:1.3em}</style>
+<style>
+#auth-actions{display:flex;align-items:flex-start;gap:8px;flex-wrap:wrap}
+.phone-login{width:min(340px,100%);padding:10px;border:1px solid var(--bd);border-radius:10px;background:var(--card)}
+.phone-login label{font-size:12px;font-weight:700}
+#phone-recaptcha{min-height:80px;overflow-x:auto}
+#auth-message{margin:4px 0}
+@media(max-width:560px){header{flex-wrap:wrap}#auth-actions{width:100%;align-items:stretch}#auth-actions>.b{align-self:flex-start}.phone-login{width:100%}}
+</style>
 <script>
 (function(){
 // SAP-style modules; overlapping screens share one menu entry

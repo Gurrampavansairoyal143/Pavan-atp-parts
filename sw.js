@@ -1,4 +1,4 @@
-const CACHE = 'atp-parts-v2';
+const CACHE = 'atp-parts-v3';
 const APP_FILES = ['./', './index.html', './manifest.json', './favicon.svg', './firebase-config.js'];
 
 self.addEventListener('install', event => {
