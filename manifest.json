@@ -1,0 +1,18 @@
+{
+  "name": "ATP Parts System",
+  "short_name": "ATP Parts",
+  "description": "Inventory, sales, purchase and stock management for ATP Parts",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f5f7fa",
+  "theme_color": "#1F3864",
+  "icons": [
+    {
+      "src": "favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
